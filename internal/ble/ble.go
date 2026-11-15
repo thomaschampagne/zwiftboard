@@ -712,7 +712,9 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 				"resetSent", resetSent,
 				"resetStale", postResetStale(resetAt, activity.last(), now))
 		}
-		if keepaliveTick(resetSent, activity.last(), now) {
+		// The 0x18 reset beats the Click V2's ~65s idle sleep; whether a Ride
+		// needs it, or loses its Zwift-app unlock on reboot, is unverified.
+		if !t.Ride && keepaliveTick(resetSent, activity.last(), now) {
 			resetSent = true
 			resetAt = now
 			slog.Debug("idle — sending pod reset (0x18) to reboot before the ~65s sleep watchdog", "controller", t.Label, "idle", IdleReset)
