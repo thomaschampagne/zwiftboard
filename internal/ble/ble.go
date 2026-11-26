@@ -91,7 +91,8 @@ var (
 	// ~65s after its last OWN transmission (a button frame) no matter what —
 	// every payload variant was observed failing identically on Windows. The
 	// keepalive's real job is liveness: a successful write proves the session is
-	// up, a failed one detects the disconnect, and reconnect is scan-gated
+	// up on Windows; macOS checks native connection state before writing.
+	// A failed write/state check detects disconnect, and reconnect is scan-gated
 	// (main.go waits for the pod to advertise again).
 	handshakeStart = append(append([]byte(nil), rideOn...), 0x02, 0x03)
 )
@@ -219,6 +220,8 @@ func setScanHealthy(ok bool) { scanBroken.Store(!ok) }
 
 // ScanHealthy reports whether the most recent scan burst ran cleanly. True
 // until a burst fails, so a fresh start never claims Bluetooth is off.
+// TinyGo v0.16.0 on macOS does not report radio-off/denied errors from Scan;
+// this is scan-call health, not a reliable macOS radio-state indicator.
 func ScanHealthy() bool { return !scanBroken.Load() }
 
 // scanBurst runs one burst of scanFn and returns the freshly discovered
@@ -488,7 +491,8 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 		return err
 	}
 	defer func() {
-		// Probe with a keepalive write, not service discovery: on a dead session
+		// Windows probes with a keepalive write; macOS cancels directly.
+		// Never probe with service discovery: on a dead Windows session
 		// (BT off) DiscoverServices itself AVs on the freed COM object (0xc0000005,
 		// same family as the Disconnect crash — observed during the podwatch run),
 		// while writes fail gracefully. So probe with the same write the keepalive
@@ -496,7 +500,7 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 		// failure on a LIVE device just defers the release of the controller's
 		// single connection slot to the device's own sleep timeout (~56s) — losing
 		// the slot for a minute beats an unrecoverable crash.
-		endSession("session "+t.Label, func() error {
+		teardownSession("session "+t.Label, func() error {
 			if syncRx == nil {
 				return errors.New("no sync-rx characteristic to probe")
 			}
@@ -504,12 +508,18 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 			return err
 		}, func() { _ = dev.Disconnect() })
 	}()
-	// A session ends when a keepalive write fails (a real disconnect) — release
+	writes := newSessionWriter(func() error { return sessionAlive(dev) }, func(b []byte) (int, error) { return writeChar(syncRx, b) })
+	defer writes.Close()
+	// A session ends when a keepalive write or native state check fails — release
 	// the keys still held so a dropped controller can't leave them stuck down.
 	// The held count is shared with the other pod's session, so a key that
 	// sibling still sees pressed stays down until that sibling's own release.
 	hk := holdKeys(keys.Down, keys.Up)
 	defer hk.ReleaseAll()
+	var notifications notificationGate
+	// Defers run in reverse: stop/drain notification delivery, cancel solves,
+	// release keys, close the writer, then cancel the native connection. No late frame can
+	// acquire a new held-key reservation after the final release.
 
 	// Activation sequence (verified on Click V2 hardware).
 	activation := [][]byte{
@@ -518,36 +528,10 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 		{0x00, 0x08, 0x10},
 	}
 
-	// challengeRearm answers the 0xFF crypto challenge that arrives on async
-	// (not sync-tx): a short ff 04 00 ack keeps an already-unlocked pod's button
-	// stream from going silent. It is the fallback path only: with a solver the
-	// reply carries the server-signed unlock answer.
-	//
-	// ackAnchorN holds the UnixNano of the last SUCCESSFUL ff 04 00 write
-	// (0 = never) — the anchor for the no-solver AckInterval ladder. The
-	// anchor is written from the notification goroutines and read by the
-	// keepalive loop below, hence atomic. A failed ack write does NOT anchor:
-	// if the link is really dead the next keepalive or periodic-ack write
-	// fails too and ends the session. The zero state is honest: with no ack
-	// ever sent there is no periodic ack yet.
-	var ackAnchorN atomic.Int64
-	anchorAck := func() { ackAnchorN.Store(time.Now().UnixNano()) }
-	ackAnchor := func() time.Time {
-		n := ackAnchorN.Load()
-		if n == 0 {
-			return time.Time{}
-		}
-		return time.Unix(0, n)
-	}
 	challengeRearm := func() {
-		if !SendAck {
-			return
+		if SendAck {
+			writes.Ack()
 		}
-		if _, err := writeChar(syncRx, ackSeq); err != nil {
-			slog.Debug("challenge re-arm write failed", "controller", t.Label, "error", err)
-			return
-		}
-		anchorAck()
 	}
 
 	// onChallenge answers a 0xFF 03 challenge. Without a solver this is the old
@@ -562,23 +546,11 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 	// session open after the keepalive loop returned.
 	solveCtx, cancelSolves := context.WithCancel(context.Background())
 	defer cancelSolves()
+	defer notifications.Close()
 	var solves *latestSolve
 	if solver != nil {
 		solves = newLatestSolve(func(challenge []byte) {
-			if solveCtx.Err() != nil {
-				return // the session ended before this queued solve ran
-			}
-			ctx, cancel := context.WithTimeout(solveCtx, solveTimeout)
-			reply := solveFrame(ctx, solver, challenge)
-			cancel()
-			if solveCtx.Err() != nil {
-				return // teardown won the race; the write would only fail
-			}
-			if _, err := writeChar(syncRx, reply); err != nil {
-				slog.Debug("unlock reply write failed", "controller", t.Label, "error", err)
-				return
-			}
-			anchorAck()
+			solveAndWrite(solveCtx, solver, challenge, writes, solveTimeout)
 		})
 	}
 	onChallenge := func(frame []byte) {
@@ -604,7 +576,7 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 	// Notification callbacks run on the BLE stack's goroutine while the
 	// keepalive loop reads it below, so the access is atomic (see activityClock).
 	activity := newActivityClock()
-	if err := async.EnableNotifications(asyncNotify(onChallenge, activity.touch, handler)); err != nil {
+	if err := async.EnableNotifications(notifications.Wrap(asyncNotify(onChallenge, activity.touch, handler))); err != nil {
 		return fmt.Errorf("subscribe async: %w", err)
 	}
 
@@ -613,7 +585,7 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 	// flag is atomic.
 	var acked atomic.Bool
 	if syncTx != nil {
-		err := syncTx.EnableNotifications(func(b []byte) {
+		err := syncTx.EnableNotifications(notifications.Wrap(func(b []byte) {
 			defer recoverLog("sync-tx frame " + t.Label)
 			slog.Debug("sync-tx", "controller", t.Label, "frame", fmt.Sprintf("% X", b))
 			if len(b) == 0 {
@@ -625,27 +597,18 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 			// handled by asyncNotify above.
 			if b[0] == 'R' && acked.CompareAndSwap(false, true) {
 				slog.Info("unlocked (RideOn echoed)", "controller", t.Label)
-				// With a solver the challenge reply already carries the signed
-				// unlock; an extra empty ack would just race it.
 				if periodicAckEnabled(solver) {
-					go func() {
-						defer recoverLog("ack write " + t.Label)
-						if _, err := writeChar(syncRx, ackSeq); err != nil {
-							slog.Debug("unlock ack write failed", "controller", t.Label, "error", err)
-							return
-						}
-						anchorAck()
-					}()
+					challengeRearm()
 				}
 			}
-		})
+		}))
 		if err != nil {
 			slog.Warn("sync-tx subscribe failed (non-fatal)", "controller", t.Label, "error", err)
 		}
 	}
 
 	for _, m := range activation {
-		if _, err := writeChar(syncRx, m); err != nil {
+		if _, err := writes.Write(m); err != nil {
 			return fmt.Errorf("handshake: %w", err)
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -670,7 +633,8 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 	// "RideOn"+02 03, 00 08 10, 00 08 00, with and without jitter) fails
 	// identically on Windows. The write is kept as the LIVENESS probe: Idle
 	// button silence is normal (0x23 frames only stream on presses), so the
-	// only trustworthy disconnect signal is a failed keepalive write, and that
+	// Windows disconnect signal is a failed keepalive write; on macOS the
+	// native peripheral state is checked first. That
 	// is why the session is not ended on frame silence.
 	//
 	// After IdleReset of silence the tick sends a single pod RESET (0x18)
@@ -690,7 +654,7 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 		}
 		if livenessReportDue(lastReport, now, time.Minute) {
 			lastReport = now
-			lastAck := ackAnchor()
+			lastAck := writes.LastAck()
 			lastAckStr := "never"
 			if !lastAck.IsZero() {
 				lastAckStr = fmt.Sprintf("%ss ago", now.Sub(lastAck).Round(time.Second))
@@ -705,7 +669,7 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 			resetSent = true
 			resetAt = now
 			slog.Debug("idle — sending pod reset (0x18) to reboot before the ~65s sleep watchdog", "controller", t.Label, "idle", IdleReset)
-			if _, err := writeChar(syncRx, resetPod); err != nil {
+			if _, err := writes.Write(resetPod); err != nil {
 				return fmt.Errorf("reset: %w", err)
 			}
 			continue
@@ -719,14 +683,13 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 		// it is harmless without a solver. A wired solver replaces it with the
 		// signed reply. The successful write doubles as the liveness probe, so
 		// a failure ends the session exactly like a failed keepalive would.
-		if periodicAckEnabled(solver) && ackDue(ackAnchor(), now) {
-			if _, err := writeChar(syncRx, ackSeq); err != nil {
+		if periodicAckEnabled(solver) && ackDue(writes.LastAck(), now) {
+			if _, err := writes.Write(ackSeq); err != nil {
 				return fmt.Errorf("disconnected: %w", err)
 			}
-			anchorAck()
 			continue // the ack write itself proved the session live
 		}
-		if _, err := writeChar(syncRx, rideOn); err != nil {
+		if _, err := writes.Write(rideOn); err != nil {
 			return fmt.Errorf("disconnected: %w", err)
 		}
 	}
@@ -777,7 +740,11 @@ func connect(t Target) (dev bluetooth.Device, async, syncRx, syncTx *bluetooth.D
 	if err != nil {
 		return
 	}
-	// fail tears the fresh connection down through endSession's probe: on a
+	if err = validateConnectedDevice(dev, t.Addr); err != nil {
+		return
+	}
+	// fail uses platform teardown. macOS always cancels, even without discovered
+	// characteristics. Windows uses endSession's probe: on a
 	// live device the probe (a keepalive write) succeeds and Disconnect frees
 	// the controller's single connection slot; when BT died mid-connect the
 	// write fails and Disconnect — which would AV on the freed session — is
@@ -790,15 +757,11 @@ func connect(t Target) (dev bluetooth.Device, async, syncRx, syncTx *bluetooth.D
 		if probe == nil {
 			probe = async
 		}
-		if probe != nil {
-			endSession("connect "+t.Label,
-				func() error {
-					_, we := writeChar(probe, keep)
-					return we
-				}, func() { _ = dev.Disconnect() })
-		} else {
-			slog.Debug("no characteristic available to probe — skipping disconnect (slot releases on the device's own link timeout)", "controller", t.Label)
-		}
+		teardownSession("connect "+t.Label,
+			func() error {
+				_, we := writeChar(probe, keep)
+				return we
+			}, func() { _ = dev.Disconnect() })
 		err = e
 	}
 

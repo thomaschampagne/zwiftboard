@@ -1,12 +1,12 @@
 <div align="center">
   <img src="res/icon/zwiftboard-256.png" width="110" alt="zwiftboard icon">
   <h1>zwiftboard</h1>
-  <p><strong>Your Zwift Click V2 becomes a keyboard for any cycling app on Windows.</strong></p>
+  <p><strong>Your Zwift Click V2 becomes a keyboard for cycling apps on Windows and macOS.</strong></p>
   <p>
     <a href="https://github.com/thomaschampagne/zwiftboard/actions/workflows/ci.yml"><img src="https://github.com/thomaschampagne/zwiftboard/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
     <a href="https://github.com/thomaschampagne/zwiftboard/releases/latest"><img src="https://img.shields.io/github/v/release/thomaschampagne/zwiftboard?sort=semver" alt="Latest release"></a>
     <a href="https://scoop.sh"><img src="https://img.shields.io/badge/scoop-extras-4B8BBE" alt="Scoop (extras bucket)"></a>
-    <img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="Platform: Windows">
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D4" alt="Platform: Windows and macOS">
     <a href="LICENSE"><img src="https://img.shields.io/github/license/thomaschampagne/zwiftboard" alt="License: MIT"></a>
   </p>
 </div>
@@ -15,13 +15,13 @@
 
 Zwift locks the Click V2 to its own app. `zwiftboard` frees it: connect over Bluetooth, press a button, and it **types the keys your app already understands**. Gear up, gear down, steer, pause, change view.
 
-- **One pod or two** - Both controllers or right only works out of the box.
-- **No Unlock Tricks** - No need to start Zwift App to unlock controllers. Everything is done for you automatically.
+- **One pod or two** - New configs start with right-only input. Press `ctrl+m` (Windows/Linux) or `ctrl+g` (macOS) for both controllers; the selection is saved.
+- **No Unlock Tricks** - No need to start Zwift App to unlock controllers. Sign in with `ctrl+z` to answer left-controller unlock challenges.
 - **Free and open source** - no subscription, no paid tier.
-- **Starts your app for you** - each profile can launch its cycling app once Bluetooth is up, so one double-click on `zwiftboard.exe` opens the whole setup. See [Start a program with a profile](#start-a-program-with-a-profile).
-- **Clicks land in the right window** - optionally bring your app to the front before every key, so a press never goes to the wrong window.
+- **Starts your app for you (Windows)** - each profile can launch its cycling app once Bluetooth is up, so one double-click on `zwiftboard.exe` opens the whole setup. See [Start a program with a profile](#start-a-program-with-a-profile).
+- **Clicks land in the right window (Windows)** - optionally bring your app to the front before every key, so a press never goes to the wrong window.
 - **Ready for your app** - profiles for MyWhoosh, Zwift, TrainerRoad, Rouvy, TrainingPeaks Virtual, Biketerra, Tacx Training and Wahoo SYSTM. Or map any program yourself.
-- **Windows, Zwift Click V2** - the pair this tool is built for.
+- **Windows and macOS, Zwift Click V2** - see [macOS setup and validation](docs/macos.md).
 
 ---
 
@@ -53,7 +53,13 @@ submitted to the community [extras](https://github.com/ScoopInstaller/Extras)
 bucket — once that PR is merged, `scoop install extras/zwiftboard` works too.
 Manual downloads remain available on the [Releases](../../releases) page.
 
-## Quick start
+### macOS (build from source)
+
+See [macOS setup](docs/macos.md) for building the native CLI, Bluetooth and
+Accessibility permissions, and controller validation. macOS uses the foreground
+application; window focusing and app launching remain Windows-only.
+
+## Quick start (Windows)
 
 1. **Download** the latest release: grab `zwiftboard.exe` from the
    [Releases](../../releases) page. The config file is created on first run at
@@ -67,7 +73,7 @@ Manual downloads remain available on the [Releases](../../releases) page.
    form — only the RIGHT controller works normally then, and the warning
    stays on the screen. The prompt comes back on the next launch until you
    sign in.
-4. **Run it** and press a button on each controller while it scans to wake them. Double mode (both pods) is the startup mode; press `ctrl+m` to switch to single mode (RIGHT pod only):
+4. **Run it** and press a button on each controller while it scans to wake them. New configs start in single mode (RIGHT pod only); press `ctrl+m` (Windows/Linux) or `ctrl+g` (macOS) for both pods:
 
    ```
    zwiftboard.exe                 # startup profile: `defaultProfile:` from the config (ships as notepad)
@@ -144,15 +150,15 @@ Each profile has two button maps:
 - `single:` — the **right** controller only (`Y Z A B PLUS`).
 - `double:` — **both** controllers: the left pod's `LEFT UP RIGHT DOWN MIN` plus the right pod's buttons.
 
-Press `ctrl+m` on the status screen to switch between them. The mode is shown in the
+Press `ctrl+m` (Windows/Linux) or `ctrl+g` (macOS) on the status screen to switch between them. The mode is shown in the
 header (`Mode: SINGLE` / `Mode: DOUBLE`, in its own magenta chip), and the Keys Bindings panel lists only the buttons of
 the active mode. The mode stays the same when you switch profile. A button that
 is not in the active map is ignored, so in single mode the left pod does nothing.
 
-In double mode the gear keys follow one rule in every program that has a gear
-key: the right pod's `PLUS` shifts down (easier), and the left pod's `MIN` shifts
-up (harder). Programs without a keyboard gear key use their closest effort or
-resistance key, listed in `config.yaml`.
+MyWhoosh double mode maps `PLUS=K`, `MIN=I`, and `B=Enter`; single mode maps
+`PLUS=I` and `B=K`. Other profiles define their own gear or effort keys in `config.yaml`.
+New configs start in single mode. Profile and mode changes are saved for the next start.
+Older configs without `defaultMode` retain the double-mode fallback.
 
 Both maps are required in every profile. A profile written in the old format (its
 buttons directly under the profile name, with no `single:`/`double:`) still loads:
@@ -236,7 +242,7 @@ sequences (kitty/CSI-u); the `ctrl+n` / `ctrl+p` fallbacks work everywhere.
 
 - `ctrl+r` — reload `config.yaml` and apply it to the current profile live (no
   restart, no BLE reconnect; `loglevel:` still needs a restart);
-- `ctrl+m` — **Toggle mode**: switch the current profile between `single` and `double`;
+- `ctrl+m` (Windows/Linux) or `ctrl+g` (macOS) — **Toggle mode**: switch the current profile between `single` and `double`;
 - `ctrl+s` — start the current profile's `startProgram` again (e.g. after you closed
   it); hidden when the profile has no `startProgram`;
 - `ctrl+l` — show/hide the log panel (`k`/`j` or the mouse wheel scroll it);
@@ -272,9 +278,10 @@ zwiftboard [flags]
 | `biketerra`     | `S`/`W` gear down/up, `A`/`Z` menu right/left, `Y` UI toggle                                          | [Biketerra virtual shifting](https://biketerra.com/help-center/virtual-shifting)                                                                        |
 | `rouvy`         | `,`/`.` gear down/up, `A`/`Z` turn right/left, `Y` hide interface                                     | [Rouvy remote controllers](https://support.rouvy.com/hc/en-us/articles/47742964491665-Remote-controllers-and-control-mapping)                           |
 | `tacx`          | `+`/`B` difficulty down/up, `A`/`Z` next/previous screen, `Y` pause                                   | [Tacx keyboard shortcuts](https://support.garmin.com/en-US/?faq=aFNaNhVBpF1wKTKB40LYg7)                                                                 |
-| `notepad`       | `+ p`, `A a`, `B b`, `Y y`, `Z z`, plus the left pod's `LEFT l`, `UP u`, `RIGHT r`, `DOWN d`, `MIN m` | focuses `Notepad` and starts it — the shipped default                                                                                                   |
+| `keyboard` | Foreground test: five right buttons in single mode, all ten buttons in double mode | macOS default; open and focus the target app manually |
+| `notepad`       | `+ p`, `A a`, `B b`, `Y y`, `Z z`, plus the left pod's `LEFT l`, `UP u`, `RIGHT r`, `DOWN d`, `MIN m` | focuses `Notepad` and starts it on Windows; the Windows default                                                                                                   |
 
-Every shipped profile has a `double:` map that adds the LEFT pod's arrows (`LEFT UP RIGHT DOWN`) and its `MIN` shift-up key. In single mode the profile keeps only the right pod's buttons. `notepad` maps all five left-pod buttons.
+Every shipped profile has single and double maps. Single mode uses right-controller buttons. Double mode adds left-controller buttons. Cycling profiles map MIN to shift up; `keyboard` and `notepad` use letters for testing.
 
 ## How it works
 
@@ -360,7 +367,7 @@ connects are serialized so they never overlap an active scan.
 | Keys land in the wrong window              | Set `focusProgramNamePrefixOnClick:` to the game's window title or `.exe` — zwiftboard brings it to the front and taps only into it.                                                                                                                                                                                                                                                                                                        |
 | App quits / stops responding after a while | zwiftboard never exits on a runtime fault — a glitchy BLE event logs `recovered from panic` (a `WARN` with stack) and the session retry / scan loop keeps it alive. Switching Windows Bluetooth off mid-run also survives: sessions end, scanning retries every 3s, and it reconnects when Bluetooth comes back. If buttons go silent instead, check the `session ended` lines: that is a lost connection recovering after 5s, not a crash. |
 | Nothing works with Zwift open              | Close Zwift / Companion first: one BLE connection per controller.                                                                                                                                                                                                                                                                                                                                                                           |
-| LEFT pod does nothing                      | It is off in single mode. Press `ctrl+m` on the status screen to switch to DOUBLE (the header shows the mode).                                                                                                                                                                                                                                                                                                                                  |
+| LEFT pod does nothing                      | It is off in single mode. Press `ctrl+m` (Windows/Linux) or `ctrl+g` (macOS) on the status screen to switch to DOUBLE (the header shows the mode).                                                                                                                                                                                                                                                                                                                                  |
 | Log warns "legacy flat format"             | The profile uses the old layout (buttons directly under the profile name). It still works; move its buttons under `single:` and `double:` to silence the warning (see Controller modes).                                                                                                                                                                                                                                                  |
 
 Not a HID keyboard: Zwift itself won't see the Click as a Bluetooth keyboard

@@ -215,7 +215,7 @@ func TestRecoverConfigIgnoresLegacyConfig(t *testing.T) {
 	if _, ok := recoverConfig(path); !ok {
 		t.Fatal("recoverConfig refused a broken file")
 	}
-	if got := readFile(t, path); got != string(defaultConfig) {
+	if got := readFile(t, path); got != string(initialConfig()) {
 		t.Fatal("recovery restored a legacy config instead of the shipped default")
 	}
 }

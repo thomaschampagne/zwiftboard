@@ -9,7 +9,6 @@ import (
 
 	"zwiftboard/internal/ble"
 	"zwiftboard/internal/config"
-	"zwiftboard/internal/keys"
 	"zwiftboard/internal/launch"
 	"zwiftboard/internal/tui"
 )
@@ -28,6 +27,25 @@ type profileState struct {
 	km    *ble.KeyMap
 	vkIdx atomic.Pointer[map[uint16][]string]
 	prog  *tea.Program // nil in -plain mode
+}
+
+// startupMode preserves double mode for configs written before mode persistence.
+func startupMode(cfg config.Config) config.Mode {
+	if cfg.DefaultMode != "" {
+		return cfg.DefaultMode
+	}
+	return config.ModeDouble
+}
+
+// newProfileState gives plain mode and the TUI the same startup mapping.
+func newProfileState(path string, cfg config.Config) *profileState {
+	mode := startupMode(cfg)
+	names, _ := config.ProfileList(path)
+	bindings := cfg.Mapping(mode)
+	s := &profileState{path: path, names: names, idx: indexOf(names, cfg.Profile), cur: cfg, mode: mode, km: ble.NewKeyMap(bindings)}
+	idx := vkIndex(bindings)
+	s.vkIdx.Store(&idx)
+	return s
 }
 
 // switchBy moves delta steps through the on-disk profile list and applies the
@@ -91,6 +109,7 @@ func (s *profileState) reset(next config.Config) ([]string, int) {
 		s.names = list
 	}
 	s.idx = indexOf(s.names, next.Profile)
+	s.mode = startupMode(next)
 	s.installLocked(next)
 	return s.names, s.idx
 }
@@ -132,10 +151,8 @@ func (s *profileState) persistSelection(profile string, mode config.Mode) {
 // retargeted. Callers hold s.mu.
 func (s *profileState) installLocked(next config.Config) {
 	s.cur = next
-	ble.ReleaseAllHeld()
 	bindings := next.Mapping(s.mode)
-	s.km.Swap(bindings)
-	keys.SetWindowTarget(next.FocusProgramNamePrefixOnClick)
+	s.km.Apply(bindings, next.FocusProgramNamePrefixOnClick)
 	vkIdx := vkIndex(bindings)
 	s.vkIdx.Store(&vkIdx)
 }

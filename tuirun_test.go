@@ -388,3 +388,23 @@ func TestPersistSelectionMissingFileWarnsOnly(t *testing.T) {
 	s.vkIdx.Store(&map[uint16][]string{})
 	s.toggleMode() // must not panic; the failure is a Warn, never a live-mode rollback
 }
+
+func TestRecoveryAdoptsSavedMode(t *testing.T) {
+	for _, mode := range []config.Mode{config.ModeSingle, config.ModeDouble, ""} {
+		t.Run(string(mode), func(t *testing.T) {
+			cfg := config.Config{Profile: "ride", DefaultMode: mode,
+				Single: map[string]keys.Binding{"B": {VK: 0x49}},
+				Double: map[string]keys.Binding{"B": {VK: 0x4b}}}
+			wantMode, wantVK := config.ModeDouble, uint16(0x4b)
+			if mode == config.ModeSingle {
+				wantMode, wantVK = mode, 0x49
+			}
+			s := &profileState{mode: wantMode.Toggle(), km: ble.NewKeyMap(nil)}
+			s.reset(cfg)
+			got, _ := s.km.Get("B")
+			if s.mode != wantMode || got.VK != wantVK {
+				t.Fatalf("recovery mode=%s key=%x", s.mode, got.VK)
+			}
+		})
+	}
+}

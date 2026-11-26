@@ -16,7 +16,7 @@ import (
 // ships AND the README "Included profiles" table documents. Adding a profile
 // means adding it in both places; this set fails when either side drifts.
 var shippedProfiles = []string{
-	"biketerra", "mywhoosh", "mywhoosh-hd", "notepad", "rouvy",
+	"biketerra", "keyboard", "mywhoosh", "mywhoosh-hd", "notepad", "rouvy",
 	"systm", "tacx", "trainerroad", "trainingpeaks", "zwift",
 }
 
@@ -253,6 +253,27 @@ func TestDoubleModeShiftKeys(t *testing.T) {
 		}
 		if got := cfg.Double["MIN"].Token; got != want[1] {
 			t.Errorf("profile %s: MIN (shift up) = %q, want %q", name, got, want[1])
+		}
+	}
+}
+
+func TestKeyboardProfileMapsBothModes(t *testing.T) {
+	cfg, err := config.Load(writeDefaultConfig(t), "keyboard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"LEFT": "l", "UP": "u", "RIGHT": "r", "DOWN": "d", "MIN": "m", "A": "a", "B": "b", "Y": "y", "Z": "z", "PLUS": "p"}
+	if len(cfg.Single) != 5 || len(cfg.Double) != 10 {
+		t.Fatalf("keyboard modes: single=%d double=%d", len(cfg.Single), len(cfg.Double))
+	}
+	for btn, token := range want {
+		if cfg.Double[btn].Token != token {
+			t.Errorf("double %s = %q, want %q", btn, cfg.Double[btn].Token, token)
+		}
+	}
+	for _, btn := range zwift.RightButtons {
+		if cfg.Single[btn].Token != want[btn] {
+			t.Errorf("single %s = %q, want %q", btn, cfg.Single[btn].Token, want[btn])
 		}
 	}
 }

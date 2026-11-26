@@ -108,3 +108,20 @@ func (q *latestSolve) push(challenge []byte) {
 		}
 	}()
 }
+
+// solveAndWrite runs off the notification thread. Cancellation rejects queued
+// and late replies; the writer also closes the check/write race at teardown.
+func solveAndWrite(session context.Context, solver ChallengeSolver, challenge []byte, writes *sessionWriter, timeout time.Duration) {
+	if session.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(session, timeout)
+	reply := solveFrame(ctx, solver, challenge)
+	cancel()
+	if session.Err() != nil {
+		return
+	}
+	if _, err := writes.Write(reply); err != nil {
+		slog.Debug("unlock reply write failed", "error", err)
+	}
+}

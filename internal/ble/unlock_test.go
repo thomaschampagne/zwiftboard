@@ -1,9 +1,12 @@
 package ble
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -191,5 +194,61 @@ func TestEndSessionsForSideArmsLiveSessions(t *testing.T) {
 	// The right pod must not be armed for the Left side.
 	if takeEndRequest("AA:BB:CC:DD:EE:03") {
 		t.Fatal("right-pod addr must not be armed for Left")
+	}
+}
+
+type solverFunc func(context.Context, []byte) ([]byte, error)
+
+func (f solverFunc) Solve(ctx context.Context, b []byte) ([]byte, error) { return f(ctx, b) }
+
+func TestSolveAndWriteSignedAndFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		solver ChallengeSolver
+		want   []byte
+	}{
+		{"signed", &fakeSolver{reply: []byte{0xab}}, []byte{0xff, 4, 0, 0xab}},
+		{"offline", &fakeSolver{err: errors.New("offline")}, []byte{0xff, 4, 0}},
+		{"timeout", solverFunc(func(ctx context.Context, _ []byte) ([]byte, error) { <-ctx.Done(); return nil, ctx.Err() }), []byte{0xff, 4, 0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []byte
+			w := &sessionWriter{write: func(b []byte) (int, error) { got = append([]byte(nil), b...); return len(b), nil }}
+			solveAndWrite(context.Background(), tc.solver, []byte{1}, w, time.Millisecond)
+			if !bytes.Equal(got, tc.want) {
+				t.Fatalf("reply=%x want %x", got, tc.want)
+			}
+			if w.LastAck().IsZero() {
+				t.Fatal("successful reply not anchored")
+			}
+		})
+	}
+}
+
+func TestSolveAndWriteCancellationAndClosedWriter(t *testing.T) {
+	for _, cancelSession := range []bool{true, false} {
+		t.Run(fmt.Sprint(cancelSession), func(t *testing.T) {
+			entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			var writes atomic.Int32
+			w := &sessionWriter{write: func(b []byte) (int, error) { writes.Add(1); return len(b), nil }}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			solver := solverFunc(func(context.Context, []byte) ([]byte, error) { close(entered); <-release; return []byte{0xab}, nil })
+			go func() { defer close(done); solveAndWrite(ctx, solver, []byte{1}, w, time.Second) }()
+			<-entered
+			if cancelSession {
+				cancel()
+			} else {
+				w.Close()
+			}
+			close(release)
+			<-done
+			if writes.Load() != 0 {
+				t.Fatal("late solver reply reached transport")
+			}
+			if !w.LastAck().IsZero() {
+				t.Fatal("late reply advanced anchor")
+			}
+		})
 	}
 }

@@ -1,9 +1,9 @@
-// Zwift Click V2 BLE listener for Windows (WinRT via tinygo.org/x/bluetooth).
+// Zwift Click V2 BLE listener for Windows and macOS via tinygo.org/x/bluetooth.
 //
 //	go run . [-v] [-config path] [-p mywhoosh] [-log zwiftboard.log]
 //
 // Button presses are logged and, if config.yaml maps them, typed as real
-// keyboard keys (Windows keybd_event). Log level comes from config.yaml
+// keyboard keys (Windows keybd_event or macOS Quartz). Log level comes from config.yaml
 // (loglevel: debug|info|warn|error); -v forces debug.
 //
 // Click V2 is a pair of devices (LEFT: arrows + minus, RIGHT: Y/Z/A/B + plus).
@@ -30,7 +30,9 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -54,7 +56,7 @@ var version = "dev"
 var scanFor = 10 * time.Second
 
 func main() {
-	configPath := flag.String("config", defaultConfigPath(), "YAML file with key mapping profiles (default: %LocalAppData%\\zwiftboard\\config.yml, created from the built-in default if missing; an explicit path must already exist)")
+	configPath := flag.String("config", defaultConfigPath(), "YAML file with key mapping profiles (default: "+defaultConfigPath()+", created if missing; an explicit path must already exist)")
 	var profile string
 	flag.StringVar(&profile, "p", "", "config profile to use (default: defaultProfile from the config, else mywhoosh)")
 	var verbose bool
@@ -141,9 +143,9 @@ func main() {
 	} else if err != nil {
 		slog.Warn("config unusable — button logging only until it is fixed or restored", "file", configFile)
 	} else {
-		slog.Info("profile loaded", "profile", cfg.Profile, "bindings", len(cfg.Double))
+		slog.Info("profile loaded", "profile", cfg.Profile, "bindings", len(cfg.Mapping(startupMode(cfg))))
 		for _, name := range config.ButtonNames() {
-			if b, ok := cfg.Double[name]; ok {
+			if b, ok := cfg.Mapping(startupMode(cfg))[name]; ok {
 				slog.Info("key mapping", "button", name, "key", b.Token)
 			}
 		}
@@ -157,6 +159,22 @@ func main() {
 		slog.Info("start program configured", "program", cfg.StartProgram)
 	}
 	keys.SetWindowTarget(cfg.FocusProgramNamePrefixOnClick)
+	if !*demo {
+		keys.Initialize()
+		// Bubble Tea handles signals and restores terminal modes before returning
+		// from runTUI. Plain mode has no event loop, so it needs its own handler.
+		if *plain {
+			signals := make(chan os.Signal, 1)
+			signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+			defer signal.Stop(signals)
+			go func() {
+				<-signals
+				keys.Shutdown()
+				os.Exit(0)
+			}()
+		}
+		defer keys.Shutdown()
+	}
 
 	// The Zwift session lives beside config.yml. A missing or rejected token
 	// only costs the LEFT pod: everything else works without it, and the TUI
@@ -178,24 +196,12 @@ func main() {
 
 	// Startup mode: the file's defaultMode (last used), double when absent.
 	// Computed once so the KeyMap, the screen, and the VK index all agree.
-	mode := cfg.DefaultMode
-	if mode == "" {
-		mode = config.ModeDouble
-	}
+	state := newProfileState(*configPath, cfg)
+	mode, km := state.mode, state.km
 	if tuiMode {
 		if *demo {
 			runTUI(tuiConfig(cfg, true, mode, logBuf, *configPath), nil)
 		}
-		var km *ble.KeyMap
-		if mode == config.ModeSingle {
-			km = ble.NewKeyMap(cfg.Single)
-		} else {
-			km = ble.NewKeyMap(cfg.Double)
-		}
-		names, _ := config.ProfileList(*configPath)
-		idx := vkIndex(cfg.Double)
-		state := &profileState{path: *configPath, names: names, idx: indexOf(names, cfg.Profile), cur: cfg, mode: mode, km: km}
-		state.vkIdx.Store(&idx)
 		auth := tuiAuth(client, authErr, func() {
 			// A successful sign-in renews the LEFT pod's time-limited unlock:
 			// recycle its live session so it re-challenges and gets the
@@ -206,7 +212,7 @@ func main() {
 			ble.EndSessionsForSide(zwift.PodLeft)
 		})
 		tcfg := tuiConfig(cfg, false, mode, logBuf, *configPath)
-		tcfg.Profiles = names
+		tcfg.Profiles = state.names
 		tcfg.ProfileIndex = state.idx
 		tcfg.SwitchProfile = state.switchBy
 		tcfg.ToggleMode = state.toggleMode
@@ -227,7 +233,7 @@ func main() {
 					return tui.Config{}, false
 				}
 				restoredNames, restoredIdx := state.reset(rebuilt)
-				next := tuiConfig(rebuilt, false, mode, logBuf, path)
+				next := tuiConfig(rebuilt, false, startupMode(rebuilt), logBuf, path)
 				next.Profiles = restoredNames
 				next.ProfileIndex = restoredIdx
 				next.SwitchProfile = state.switchBy
@@ -257,7 +263,7 @@ func main() {
 	for enabled := false; !enabled; {
 		ble.Guarded("enable BLE adapter", func() {
 			if err := ble.Enable(); err != nil {
-				slog.Error("Bluetooth is OFF or unavailable — turn it ON (Windows: Settings > Bluetooth & devices); retrying in 5s", "error", err)
+				slog.Error(ble.BluetoothHelp(), "error", err)
 			} else {
 				enabled = true
 			}
@@ -269,7 +275,6 @@ func main() {
 	slog.Info("Bluetooth is on — switch on BOTH Click controllers (LEFT and RIGHT); both are connected and kept alive together")
 	launchProfile(cfg)
 
-	km := ble.NewKeyMap(cfg.Double)
 	if solverFor(client) == nil {
 		slog.Warn("LEFT controller unlock: no Zwift sign-in — only the RIGHT controller is guaranteed to work (press ctrl+z on the TUI status screen to sign in)")
 	}

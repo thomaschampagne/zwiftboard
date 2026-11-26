@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"zwiftboard/internal/config"
@@ -117,7 +118,7 @@ func writeDefault(path string) bool {
 		return false
 	}
 	defer f.Close()
-	if _, err := f.Write(defaultConfig); err != nil {
+	if _, err := f.Write(initialConfig()); err != nil {
 		slog.Warn("cannot write default config", "file", path, "error", err)
 		return false
 	}
@@ -202,4 +203,26 @@ func recoverConfig(configPath string) (config.Config, bool) {
 		return config.Config{}, false
 	}
 	return cfg, true
+}
+
+// initialConfig adapts the shipped template for first run and recovery only.
+// User and migrated configs are never rewritten; Windows retains its defaults.
+func initialConfig() []byte {
+	if runtime.GOOS != "darwin" {
+		return defaultConfig
+	}
+	// Keep the template's comments and formatting. Only generated settings
+	// change: macOS cannot focus or launch the bundled Windows programs.
+	lines := strings.Split(string(defaultConfig), "\n")
+	for i, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "defaultProfile:"):
+			lines[i] = "defaultProfile: keyboard"
+		case strings.HasPrefix(line, "    focusProgramNamePrefixOnClick:"):
+			lines[i] = "    focusProgramNamePrefixOnClick: null"
+		case strings.HasPrefix(line, "    startProgram:"):
+			lines[i] = "    startProgram: null"
+		}
+	}
+	return []byte(strings.Join(lines, "\n"))
 }

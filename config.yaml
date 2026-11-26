@@ -64,11 +64,33 @@ loglevel: info
 #
 # MODES (per profile): each profile has two button maps.
 #   single: the RIGHT controller only (Y Z A B PLUS).
-#   double: BOTH controllers (LEFT UP RIGHT DOWN MIN and Y Z A B PLUS). Default at startup.
-# Press ctrl+m in the status screen to toggle between them. A button that is not in
+#   double: BOTH controllers (LEFT UP RIGHT DOWN MIN and Y Z A B PLUS). Used at startup when defaultMode is absent.
+# Toggle in the status screen with ctrl+m on Windows/Linux or ctrl+g on macOS.
+# A button that is not in
 # the active map is ignored, so in single mode the LEFT pod does nothing.
-# Gear shift: PLUS = shift down; B (right pod) and MIN (left pod) = shift up.
+# Gear keys depend on profile and mode; see each mapping below.
 profiles:
+
+  # Foreground-only keyboard demo, also the first-run default on macOS.
+  # Open TextEdit (or another target app) yourself and give it focus.
+  keyboard:
+    single:
+      PLUS: p
+      A: a
+      B: b
+      Y: y
+      Z: z
+    double:
+      LEFT: l
+      UP: u
+      RIGHT: r
+      DOWN: d
+      MIN: m
+      PLUS: p
+      A: a
+      B: b
+      Y: y
+      Z: z
 
   # Start notepad. Both pods are mapped: the left pod's arrows and minus
   # type l u r d m, the right pod's buttons type a b y z p.
