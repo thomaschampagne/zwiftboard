@@ -3,9 +3,9 @@ module zwiftboard
 go 1.27.1
 
 require (
-	charm.land/bubbletea/v2 v2.1.1
+	charm.land/bubbletea/v2 v2.1.3
 	github.com/charmbracelet/lipgloss v1.1.0
-	github.com/charmbracelet/x/ansi v0.11.9
+	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/muesli/termenv v0.16.0
 	golang.org/x/mod v0.42.0
 	golang.org/x/sys v0.49.0
