@@ -42,6 +42,11 @@ const (
 	// 0x0B = LEFT pod (the pair's BLE anchor), 0x0A = RIGHT pod.
 	PodRightDeviceID = 0x0A
 	PodLeftDeviceID  = 0x0B
+
+	// Zwift Ride grips: 0x08 LEFT, 0x07 RIGHT (verified on firmware 1.3.0,
+	// 2026-11-30; see docs/zwift-ride.md).
+	RideRightDeviceID = 0x07
+	RideLeftDeviceID  = 0x08
 )
 
 // Pod is one side of the Click V2 pod pair (both are connected; see AGENTS.md).
@@ -69,9 +74,9 @@ func (p Pod) String() string {
 // scanner can tell which pod it found without connecting.
 func PodSide(id byte) Pod {
 	switch id {
-	case PodLeftDeviceID:
+	case PodLeftDeviceID, RideLeftDeviceID:
 		return PodLeft
-	case PodRightDeviceID:
+	case PodRightDeviceID, RideRightDeviceID:
 		return PodRight
 	default:
 		return PodUnknown
@@ -102,13 +107,40 @@ var (
 	RightButtons = []string{"Y", "Z", "A", "B", "PLUS"}
 )
 
-// KnownMask is the union of all defined button bits.
-var KnownMask = func() (m uint32) {
-	for k := range Buttons {
-		m |= k
-	}
-	return
-}()
+// RideButtons maps Zwift Ride grip bits to Zwift's own button names
+// (LS1/LS2/LB left, RS1/RS2/RB right). The Click V2 uses the same layout, so
+// shared bits sit at the same place under the Ride's labels. Verified on
+// firmware 1.3.0 (2026-11-30). Analog paddles (field 3) are not decoded.
+var RideButtons = map[uint32]string{
+	0x00001: "LEFT",
+	0x00002: "UP",
+	0x00004: "RIGHT",
+	0x00008: "DOWN",
+	0x00010: "A",
+	0x00020: "B",
+	0x00040: "Y",
+	0x00080: "Z",
+	0x00100: "LS1",
+	0x00200: "LS2",
+	0x00400: "LB",
+	0x00800: "ONOFF_L",
+	0x01000: "RS1",
+	0x02000: "RS2",
+	0x04000: "RB",
+	0x08000: "ONOFF_R",
+}
+
+// RideLeftButtons are the left grip's buttons, in display order.
+var RideLeftButtons = []string{"LEFT", "UP", "RIGHT", "DOWN", "LS1", "LS2", "LB", "ONOFF_L"}
+
+// RideRightButtons are the right grip's buttons: the only Ride buttons a
+// profile's single: map may use.
+var RideRightButtons = []string{"A", "B", "Y", "Z", "RS1", "RS2", "RB", "ONOFF_R"}
+
+// IsRide reports whether a manufacturer-data device id is a Zwift Ride grip.
+func IsRide(id byte) bool {
+	return id == RideLeftDeviceID || id == RideRightDeviceID
+}
 
 // DeviceID returns the Zwift device id from manufacturer data
 // (company 0x094A, first data byte = device ID).

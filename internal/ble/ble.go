@@ -128,6 +128,8 @@ type Target struct {
 	// Side is the pod side decoded from the advertisement's Zwift manufacturer
 	// record (PodUnknown when the advertisement carries no side).
 	Side zwift.Pod
+	// Ride marks a Zwift Ride grip (its own button names, see zwift.RideButtons).
+	Ride bool
 }
 
 // Enable initializes the BLE adapter.
@@ -253,7 +255,7 @@ func scanBurst(burst time.Duration, known func(addr string) bool) (map[string]Ta
 				return
 			}
 			label := fmt.Sprintf("%s/%s", zwift.ShortName(name), zwift.Tail(key))
-			if !c.add(key, Target{Addr: r.Address, Label: label, Side: zwift.PodSide(id)}) {
+			if !c.add(key, Target{Addr: r.Address, Label: label, Side: zwift.PodSide(id), Ride: zwift.IsRide(id)}) {
 				return
 			}
 			disp := name
@@ -517,6 +519,11 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 		{0x00, 0x08, 0x00},
 		{0x00, 0x08, 0x10},
 	}
+	if t.Ride {
+		// A Ride only shows its Zwift service once the Zwift app unlocked it;
+		// BikeControl then acks with a bare ff 04 00 (zwift_unlock.dart).
+		activation = append(activation, ackSeq)
+	}
 
 	// challengeRearm answers the 0xFF crypto challenge that arrives on async
 	// (not sync-tx): a short ff 04 00 ack keeps an already-unlocked pod's button
@@ -598,7 +605,11 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 		solves.push(payload)
 	}
 
-	handler := ButtonHandler(t.Label, km, hk.Press, hk.Release)
+	names := zwift.Buttons
+	if t.Ride {
+		names = zwift.RideButtons
+	}
+	handler := ButtonHandler(t.Label, names, km, hk.Press, hk.Release)
 	// activity tracks the pod's last own transmission (any received frame). It
 	// gates the proactive pod reset so an active session is never rebooted.
 	// Notification callbacks run on the BLE stack's goroutine while the
