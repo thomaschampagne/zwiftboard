@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"zwiftboard/internal/keys"
+	"zwiftboard/internal/zwift"
 )
 
 // keyRecorder counts down/up calls so tests can assert hold semantics.
@@ -43,7 +44,7 @@ func (r *keyRecorder) tapUp(b keys.Binding)   { _ = r.upFn(b) }
 // release/re-press) must not swallow the second down.
 func TestButtonHandlerDownUp(t *testing.T) {
 	rec := &keyRecorder{}
-	h := ButtonHandler("t", NewKeyMap(map[string]keys.Binding{"LEFT": {VK: 0x25, Token: "left"}}), rec.tapDown, rec.tapUp)
+	h := ButtonHandler("t", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"LEFT": {VK: 0x25, Token: "left"}}), rec.tapDown, rec.tapUp)
 
 	press := []byte{0x23, 0x08, 0xFE, 0xFF, 0xFF, 0xFF, 0x0F}
 	idle := []byte{0x23, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F}
@@ -66,8 +67,8 @@ func TestCrossControllerMirrorSingleDown(t *testing.T) {
 	rec := &keyRecorder{}
 	rHK := holdKeys(rec.downFn, rec.upFn)
 	lHK := holdKeys(rec.downFn, rec.upFn)
-	right := ButtonHandler("right", NewKeyMap(map[string]keys.Binding{"B": {VK: 0x42, Token: "b"}}), rHK.Press, rHK.Release)
-	left := ButtonHandler("left", NewKeyMap(map[string]keys.Binding{"B": {VK: 0x42, Token: "b"}}), lHK.Press, lHK.Release)
+	right := ButtonHandler("right", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"B": {VK: 0x42, Token: "b"}}), rHK.Press, rHK.Release)
+	left := ButtonHandler("left", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"B": {VK: 0x42, Token: "b"}}), lHK.Press, lHK.Release)
 	t.Cleanup(rHK.ReleaseAll)
 	t.Cleanup(lHK.ReleaseAll)
 
@@ -92,8 +93,8 @@ func TestDroppedSessionKeepsSiblingHold(t *testing.T) {
 	rec := &keyRecorder{}
 	rHK := holdKeys(rec.downFn, rec.upFn)
 	lHK := holdKeys(rec.downFn, rec.upFn)
-	right := ButtonHandler("right", NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), rHK.Press, rHK.Release)
-	left := ButtonHandler("left", NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), lHK.Press, lHK.Release)
+	right := ButtonHandler("right", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), rHK.Press, rHK.Release)
+	left := ButtonHandler("left", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), lHK.Press, lHK.Release)
 	t.Cleanup(rHK.ReleaseAll)
 	t.Cleanup(lHK.ReleaseAll)
 
@@ -116,7 +117,7 @@ func TestDroppedSessionKeepsSiblingHold(t *testing.T) {
 func TestDroppedSoleSessionReleases(t *testing.T) {
 	rec := &keyRecorder{}
 	hk := holdKeys(rec.downFn, rec.upFn)
-	h := ButtonHandler("t", NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), hk.Press, hk.Release)
+	h := ButtonHandler("t", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), hk.Press, hk.Release)
 	t.Cleanup(hk.ReleaseAll)
 
 	press := []byte{0x23, 0x08, 0xEF, 0xFF, 0xFF, 0xFF, 0x0F}
@@ -141,7 +142,7 @@ func TestDroppedPressNotRecordedHeld(t *testing.T) {
 	rec := &keyRecorder{}
 	fail := true
 	hk := holdKeys(func(keys.Binding) bool { return !fail }, rec.upFn)
-	h := ButtonHandler("t", NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), hk.Press, hk.Release)
+	h := ButtonHandler("t", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), hk.Press, hk.Release)
 	t.Cleanup(hk.ReleaseAll)
 
 	press := []byte{0x23, 0x08, 0xEF, 0xFF, 0xFF, 0xFF, 0x0F}
@@ -163,7 +164,7 @@ func TestDroppedPressNotRecordedHeld(t *testing.T) {
 // Retransmission of the same frame (same bitmap) is not a new transition.
 func TestIdenticalRetransmitNoDoubleDown(t *testing.T) {
 	rec := &keyRecorder{}
-	h := ButtonHandler("t", NewKeyMap(map[string]keys.Binding{"LEFT": {VK: 0x25, Token: "left"}}), rec.tapDown, rec.tapUp)
+	h := ButtonHandler("t", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"LEFT": {VK: 0x25, Token: "left"}}), rec.tapDown, rec.tapUp)
 
 	press := []byte{0x23, 0x08, 0xFE, 0xFF, 0xFF, 0xFF, 0x0F}
 	h(press)
@@ -181,7 +182,7 @@ func TestButtonHandlerPanicRecovered(t *testing.T) {
 	var mu sync.Mutex
 	burst := 0
 	downs := 0
-	h := ButtonHandler("t", NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), func(keys.Binding) {
+	h := ButtonHandler("t", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), func(keys.Binding) {
 		mu.Lock()
 		burst++
 		n := burst
@@ -213,7 +214,7 @@ func TestButtonHandlerPanicRecovered(t *testing.T) {
 
 func TestButtonHandlerUnmappedButtonNoDown(t *testing.T) {
 	rec := &keyRecorder{}
-	h := ButtonHandler("t", NewKeyMap(nil), rec.tapDown, rec.tapUp)
+	h := ButtonHandler("t", zwift.Buttons, NewKeyMap(nil), rec.tapDown, rec.tapUp)
 	h([]byte{0x23, 0x08, 0xFE, 0xFF, 0xFF, 0xFF, 0x0F})
 	if down, up := rec.counts(); down != 0 || up != 0 {
 		t.Fatalf("down = %d, up = %d, want 0/0 with empty key map", down, up)
@@ -235,8 +236,8 @@ func TestOnKeyReportsBothTransitions(t *testing.T) {
 
 	rHK := holdKeys(rec.downFn, rec.upFn)
 	lHK := holdKeys(rec.downFn, rec.upFn)
-	right := ButtonHandler("right", NewKeyMap(map[string]keys.Binding{"B": {VK: 0x42, Token: "b"}}), rHK.Press, rHK.Release)
-	left := ButtonHandler("left", NewKeyMap(map[string]keys.Binding{"B": {VK: 0x42, Token: "b"}}), lHK.Press, lHK.Release)
+	right := ButtonHandler("right", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"B": {VK: 0x42, Token: "b"}}), rHK.Press, rHK.Release)
+	left := ButtonHandler("left", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"B": {VK: 0x42, Token: "b"}}), lHK.Press, lHK.Release)
 	t.Cleanup(rHK.ReleaseAll)
 	t.Cleanup(lHK.ReleaseAll)
 
@@ -265,7 +266,7 @@ func TestOnKeyNotCalledUnmapped(t *testing.T) {
 	OnKey = func(string, bool) { called = true }
 	t.Cleanup(func() { OnKey = nil })
 
-	h := ButtonHandler("t", NewKeyMap(map[string]keys.Binding{}), func(keys.Binding) {}, func(keys.Binding) {})
+	h := ButtonHandler("t", zwift.Buttons, NewKeyMap(map[string]keys.Binding{}), func(keys.Binding) {}, func(keys.Binding) {})
 	h([]byte{0x23, 0x08, 0xDF, 0xFF, 0xFF, 0xFF, 0x0F})
 	if called {
 		t.Fatal("OnKey must not fire for an unmapped button")
@@ -308,7 +309,7 @@ func TestSameVKTwoButtonsHeldTogether(t *testing.T) {
 		"LEFT": {VK: 0x25, Token: "left"},
 		"UP":   {VK: 0x25, Token: "left"},
 	})
-	h := ButtonHandler("t", km, hk.Press, hk.Release)
+	h := ButtonHandler("t", zwift.Buttons, km, hk.Press, hk.Release)
 	t.Cleanup(hk.ReleaseAll)
 
 	both := []byte{0x23, 0x08, 0xFC, 0xFF, 0xFF, 0xFF, 0x0F}   // LEFT + UP pressed
@@ -343,8 +344,8 @@ func TestSameVKMirroredHeldTogether(t *testing.T) {
 		"Z":    {VK: 0x25, Token: "left"}, // mirrored from the right pod
 		"LEFT": {VK: 0x25, Token: "left"}, // the left pod's own button
 	})
-	right := ButtonHandler("right", rKM, rHK.Press, rHK.Release)
-	left := ButtonHandler("left", lKM, lHK.Press, lHK.Release)
+	right := ButtonHandler("right", zwift.Buttons, rKM, rHK.Press, rHK.Release)
+	left := ButtonHandler("left", zwift.Buttons, lKM, lHK.Press, lHK.Release)
 	t.Cleanup(rHK.ReleaseAll)
 	t.Cleanup(lHK.ReleaseAll)
 
@@ -374,10 +375,25 @@ func TestReleaseAllLiftNotifiesOnLifted(t *testing.T) {
 	t.Cleanup(func() { OnLifted = nil })
 
 	hk := holdKeys(rec.downFn, rec.upFn)
-	h := ButtonHandler("t", NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), hk.Press, hk.Release)
+	h := ButtonHandler("t", zwift.Buttons, NewKeyMap(map[string]keys.Binding{"A": {VK: 0x41, Token: "a"}}), hk.Press, hk.Release)
 	h([]byte{0x23, 0x08, 0xEF, 0xFF, 0xFF, 0xFF, 0x0F})
 	hk.ReleaseAll()
 	if len(lifted) != 1 || lifted[0] != 0x41 {
 		t.Fatalf("OnLifted calls = %v, want [0x41]", lifted)
+	}
+}
+
+// A Ride grip names its bits after the Ride buttons, so a Ride profile's
+// RS2 binding fires on bit 0x2000.
+func TestRideButtonHandlerUsesRideNames(t *testing.T) {
+	rec := &keyRecorder{}
+	km := NewKeyMap(map[string]keys.Binding{"RS2": {VK: 0x49, Token: "i"}})
+	h := ButtonHandler("t", zwift.RideButtons, km, rec.tapDown, rec.tapUp)
+
+	h([]byte{0x23, 0x08, 0xFF, 0xBF, 0xFF, 0xFF, 0x0F}) // bit 13 (0x2000) cleared = pressed
+	h([]byte{0x23, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F})
+
+	if down, up := rec.counts(); down != 1 || up != 1 {
+		t.Fatalf("down = %d, up = %d, want 1/1", down, up)
 	}
 }

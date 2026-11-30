@@ -527,3 +527,14 @@ func TestDefaultMode(t *testing.T) {
 		t.Fatalf("err = %v, want a bad-defaultMode load error", err)
 	}
 }
+
+func TestLoadAcceptsRideButtons(t *testing.T) {
+	path := writeConfig(t, "profiles:\n  ride:\n    single:\n      RS1: k\n    double:\n      RS1: k\n      RS2: i\n      LS1: i\n")
+	cfg, err := Load(path, "ride")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Single["RS1"].VK != 'K' || cfg.Double["RS2"].VK != 'I' || cfg.Double["LS1"].VK != 'I' {
+		t.Errorf("ride bindings wrong: %+v", cfg.Double)
+	}
+}

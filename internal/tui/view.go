@@ -58,9 +58,8 @@ const (
 	// longest valid token, "backspace").
 	keycapW = 9
 
-	// cellWidth is the fixed width of ONE button cell in the two-column
-	// table: the widest a row can get, so the columns line up whatever
-	// the button's state.
+	// rowTail is a button cell minus its name column: the widest a row can
+	// get, so the columns line up whatever the button's state.
 	//
 	// The row is name(6) + "→ "(2) + keycap(11) + "  "(2) + status(12..14).
 	// The keycap is 11, not 9: the keycap style carries its own one-space
@@ -70,16 +69,14 @@ const (
 	// 6+2+11+2+14 = 35. An unmapped row (a "—" with no keycap style) is
 	// only 31 and is padded up to the cell width.
 	//
-	// Measured with ansi.StringWidth, not guessed.
-	cellWidth = 35
+	// Measured with ansi.StringWidth, not guessed. Longer button names (the
+	// Ride's ONOFF_L) widen the name column and the cell with it (cellWidth).
+	rowTail = 2 + 11 + 2 + 14
 	// columnGap separates the two pod columns.
 	columnGap = 2
 	// leftHeading and rightHeading label the two controller columns in double mode.
 	leftHeading  = "Left controller"
 	rightHeading = "Right controller"
-	// twoColumnWidth is the inner width the side-by-side table needs:
-	// two cells of 35 plus the gap.
-	twoColumnWidth = 2*cellWidth + columnGap
 )
 
 // innerWidth is the usable width inside a card, following the terminal.
@@ -164,9 +161,13 @@ func (m Model) View() tea.View {
 		b.WriteString(a + "\n")
 	}
 
-	pods := sOK.Render("● Bluetooth: ON") + "\n" + podLine("Left", m.left) + "\n" + podLine("Right", m.right)
+	pods := sOK.Render("● Bluetooth: ON") + "\n"
+	if m.left == PodConnected || m.right == PodConnected {
+		pods += sOK.Render("● Connected: "+m.controllerModel()) + "\n"
+	}
+	pods += podLine("Left", m.left) + "\n" + podLine("Right", m.right)
 	b.WriteString(m.card(cAccent, "Status", pods) + "\n")
-	b.WriteString(m.card(cAccent, "Click V2 · key bindings", m.table()) + "\n")
+	b.WriteString(m.card(cAccent, m.controllerModel()+" · key bindings", m.table()) + "\n")
 	b.WriteString(m.logsPanel())
 	b.WriteString(m.footer())
 	return screen(b.String())
@@ -276,7 +277,7 @@ func (m Model) buttonRow(name string) string {
 	if label != "" {
 		out = style.Render(padRight(label, 12))
 	}
-	return sBold.Render(padRight(name, 6)) + sMuted.Render("→ ") + cap + "  " + out
+	return sBold.Render(padRight(name, m.nameWidth())) + sMuted.Render("→ ") + cap + "  " + out
 }
 
 // tableRows renders the button rows for the active mode. Single mode shows the
@@ -284,11 +285,11 @@ func (m Model) buttonRow(name string) string {
 // headings: side by side when the card is wide enough, stacked otherwise, so
 // nothing wraps.
 func (m Model) tableRows() string {
-	left, right := m.cfg.LeftButtons, m.cfg.RightButtons
+	left, right := m.buttons()
 	if m.cfg.Mode != config.ModeDouble {
 		return m.rows(right)
 	}
-	if m.innerWidth() >= twoColumnWidth {
+	if m.innerWidth() >= 2*m.cellWidth()+columnGap {
 		return m.twoColumns(left, right)
 	}
 	return sBold.Render(leftHeading) + "\n" + m.rows(left) + sBold.Render(rightHeading) + "\n" + m.rows(right)
@@ -309,7 +310,7 @@ func (m Model) rows(names []string) string {
 // row's own trailing spaces are the table's edge).
 func (m Model) twoColumns(left, right []string) string {
 	var b strings.Builder
-	b.WriteString(padRight(sBold.Render(leftHeading), cellWidth) + strings.Repeat(" ", columnGap) + sBold.Render(rightHeading) + "\n")
+	b.WriteString(padRight(sBold.Render(leftHeading), m.cellWidth()) + strings.Repeat(" ", columnGap) + sBold.Render(rightHeading) + "\n")
 	n := len(left)
 	if len(right) > n {
 		n = len(right)
@@ -317,7 +318,7 @@ func (m Model) twoColumns(left, right []string) string {
 	for i := 0; i < n; i++ {
 		var l, r string
 		if i < len(left) {
-			l = padRight(m.buttonRow(left[i]), cellWidth)
+			l = padRight(m.buttonRow(left[i]), m.cellWidth())
 		}
 		if i < len(right) {
 			r = m.buttonRow(right[i])
@@ -539,3 +540,34 @@ func (m Model) recoveryKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
+
+// buttons returns the left and right button rows of the connected model.
+func (m Model) buttons() (left, right []string) {
+	if m.ride && len(m.cfg.RideLeftButtons) > 0 {
+		return m.cfg.RideLeftButtons, m.cfg.RideRightButtons
+	}
+	return m.cfg.LeftButtons, m.cfg.RightButtons
+}
+
+// controllerModel names the connected controller model.
+func (m Model) controllerModel() string {
+	if m.ride {
+		return "Zwift Ride"
+	}
+	return "Click V2"
+}
+
+// nameWidth is the button-name column: the longest name plus a space, at
+// least 6 cells, so a Click V2 table stays as narrow as before.
+func (m Model) nameWidth() int {
+	left, right := m.buttons()
+	w := 6
+	for _, n := range append(append([]string{}, left...), right...) {
+		w = max(w, len(n)+1)
+	}
+	return w
+}
+
+// cellWidth is the fixed width of one button cell in the two-column table
+// (35 for the Click V2).
+func (m Model) cellWidth() int { return m.nameWidth() + rowTail }

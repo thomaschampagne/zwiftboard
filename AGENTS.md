@@ -2,7 +2,7 @@
 
 ## What this is
 
-`zwiftboard` — Go CLI that turns Zwift Click V2 controllers (BLE) into
+`zwiftboard` — Go CLI that turns Zwift Click V2 controllers and Zwift Ride grips (BLE) into
 keyboard input on Windows. Runs on Windows only; developed cross-platform.
 
 ## Rules
@@ -277,6 +277,16 @@ the TUI key-state model, pod states, the log buffer and the config-path tests.
   connected, "ready" when both are connected).
   Never gate a session on it: a connected pod may stop advertising, so a gate
   on the other side's sighting can deadlock a reconnect.
+- ZWIFT RIDE GRIPS (firmware 1.3.0, hardware capture 2026-11-30): device ids
+  `0x08` LEFT / `0x07` RIGHT, both advertise "Zwift Ride", BOTH connect, and
+  they mirror like the Click V2 (right grip's buttons from both, left grip's
+  only from the left). Same `0x23` bitmap layout as the Click V2, named after
+  Zwift (`LS1 LS2 LB` / `RS1 RS2 RB`, see `zwift.RideButtons`); analog paddles
+  ride in protobuf field 3 and are ignored. Characteristics sit under service
+  `0xFC82`. A Ride V2 (fw >= 1.3.0) hides that service until the ZWIFT APP
+  unlocks it (~24h) — zwiftboard cannot unlock it, there is no `FF 03`
+  challenge to answer. The `0x18` idle reset is skipped for Ride grips (they
+  kept streaming status frames while idle; a reboot may cost the unlock).
 - Startup: Bluetooth off is not fatal — `Enable()` is retried every 5s with a
   "turn it ON" message until the radio is on.
 - Profile switching is a LIVE key-map swap, never a BLE reconnect: the TUI calls

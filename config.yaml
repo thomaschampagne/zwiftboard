@@ -96,6 +96,8 @@ profiles:
   # MyWhoosh: single — I = shift down (PLUS), K = shift up (B). Double is
   # swapped: PLUS = K (shift up), MIN = I (shift down). u = U-turn / minimal UI
   # (Y), right / left steering (A / Z).
+  # Zwift Ride grips (docs/zwift-ride.md): RB/RS1/LS1 shift up (K),
+  # LB/RS2/LS2 shift down (I); LB and LS1/LS2 sit on the left grip (double).
   mywhoosh-hd:
     single:
       PLUS: i             # shift down (easier gear)
@@ -103,6 +105,9 @@ profiles:
       B: k                # shift up (harder gear)
       Y: u                # U-turn / minimal UI toggle
       Z: left
+      RB: k               # Zwift Ride: shift up
+      RS1: k              # Zwift Ride: shift up
+      RS2: i              # Zwift Ride: shift down
     double:
       LEFT: left          # left pod: steer left
       RIGHT: right        # left pod: steer right
@@ -114,6 +119,12 @@ profiles:
       B: enter
       Y: u                # U-turn / minimal UI toggle
       Z: left
+      RB: k               # Zwift Ride: shift up
+      LB: i               # Zwift Ride: shift down
+      RS1: k              # Zwift Ride: shift up
+      RS2: i              # Zwift Ride: shift down
+      LS1: k              # Zwift Ride: shift up
+      LS2: i              # Zwift Ride: shift down
     focusProgramNamePrefixOnClick: "MyWhooshHD"   # try MyWhoosh to always land in the game
     startProgram: "MyWhooshTechnologyService.MyWhoosh_eps1123pz0kt0!MYWHOOSH" # MS Store App Id (retrieved with powershell cmd: "Get-StartApps | Where-Object Name -like '*whoosh*'")
 
@@ -124,6 +135,9 @@ profiles:
       B: k                # shift up (harder gear)
       Y: u                # U-turn / minimal UI toggle
       Z: left
+      RB: k               # Zwift Ride: shift up
+      RS1: k              # Zwift Ride: shift up
+      RS2: i              # Zwift Ride: shift down
     double:
       LEFT: left          # left pod: steer left
       RIGHT: right        # left pod: steer right
@@ -135,6 +149,12 @@ profiles:
       B: enter
       Y: u                # U-turn / minimal UI toggle
       Z: left
+      RB: k               # Zwift Ride: shift up
+      LB: i               # Zwift Ride: shift down
+      RS1: k              # Zwift Ride: shift up
+      RS2: i              # Zwift Ride: shift down
+      LS1: k              # Zwift Ride: shift up
+      LS2: i              # Zwift Ride: shift down
     focusProgramNamePrefixOnClick: "MyWhoosh"   # try MyWhoosh to always land in the game
     startProgram: "MyWhooshTechnologyService.MyWhoosh_eps1123pz0kt0!MYWHOOSH" # verified MS Store App Id (retrieved with powershell cmd: "Get-StartApps | Where-Object Name -like '*whoosh*'")
 

@@ -68,6 +68,10 @@ type Config struct {
 	// Mode is the active controller mode; Bindings holds that mode's map.
 	Mode     config.Mode
 	Bindings map[string]string // button -> key token
+	// RideLeftButtons and RideRightButtons replace them while a Zwift Ride
+	// grip is connected.
+	RideLeftButtons  []string
+	RideRightButtons []string
 	// LeftButtons and RightButtons are the Click V2 pods' button names, in
 	// table order: the left pod's column and the right pod's column.
 	LeftButtons  []string
@@ -119,7 +123,10 @@ type recoveryState struct {
 // Messages sent by main (live) or the demo handler.
 type (
 	BTMsg  bool
-	PodMsg struct{ Left, Right PodState }
+	PodMsg struct {
+		Left, Right PodState
+		Ride        bool // a connected pod is a Zwift Ride grip
+	}
 	// FocusMsg reports whether the configured focus window currently exists.
 	FocusMsg bool
 	// UpdateMsg reports a newer release found by the startup check. Sent at
@@ -154,6 +161,7 @@ type (
 
 // Model is the Bubble Tea model.
 type Model struct {
+	ride         bool // a connected pod is a Zwift Ride grip (PodMsg)
 	cfg          Config
 	bt           bool
 	left, right  PodState
@@ -304,7 +312,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case UpdateMsg:
 		m.latest = msg.Latest
 	case PodMsg:
-		m.left, m.right = msg.Left, msg.Right
+		m.left, m.right, m.ride = msg.Left, msg.Right, msg.Ride
 	case ProfileMsg:
 		if msg.Err != "" {
 			return m.setStatus(msg.Err)

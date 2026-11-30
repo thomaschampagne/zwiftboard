@@ -382,8 +382,11 @@ func ProfileList(path string) ([]string, error) {
 
 // knownButtons is the set of valid YAML keys.
 var knownButtons = func() map[string]bool {
-	m := make(map[string]bool, len(zwift.Buttons))
+	m := make(map[string]bool, len(zwift.Buttons)+len(zwift.RideButtons))
 	for _, name := range zwift.Buttons {
+		m[name] = true
+	}
+	for _, name := range zwift.RideButtons {
 		m[name] = true
 	}
 	return m
@@ -392,7 +395,7 @@ var knownButtons = func() map[string]bool {
 // rightButtons is the right pod's button set: the only buttons single may map.
 var rightButtons = func() map[string]bool {
 	m := make(map[string]bool, len(zwift.RightButtons))
-	for _, name := range zwift.RightButtons {
+	for _, name := range append(append([]string{}, zwift.RightButtons...), zwift.RideRightButtons...) {
 		m[name] = true
 	}
 	return m
@@ -400,8 +403,8 @@ var rightButtons = func() map[string]bool {
 
 // ButtonNames returns all button names sorted, for messages and logs.
 func ButtonNames() []string {
-	names := make([]string, 0, len(zwift.Buttons))
-	for _, n := range zwift.Buttons {
+	names := make([]string, 0, len(knownButtons))
+	for n := range knownButtons {
 		names = append(names, n)
 	}
 	sort.Strings(names)

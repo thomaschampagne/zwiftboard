@@ -181,3 +181,23 @@ func TestScanHealthyDefaultsTrue(t *testing.T) {
 		t.Fatal("unknown/fresh state must not claim Bluetooth is off")
 	}
 }
+
+// A name-only scan response can arrive before the advertisement that carries
+// the manufacturer record: the richer sighting must win, or a Ride grip is
+// decoded with Click V2 names for the whole process.
+func TestCollectorUpgradesNameOnlySighting(t *testing.T) {
+	c := &collector{pending: map[string]Target{}}
+	if !c.add("k", Target{Label: "name-only"}) {
+		t.Fatal("first sighting must be added")
+	}
+	if c.add("k", Target{Label: "ride", Side: zwift.PodRight, Ride: true}) {
+		t.Fatal("a second sighting of the same address is not a new controller")
+	}
+	if got, _ := c.snapshot(); !got["k"].Ride || got["k"].Side != zwift.PodRight {
+		t.Fatalf("pending = %+v, want the Ride sighting", got["k"])
+	}
+	c.add("k", Target{Label: "name-only again"})
+	if got, _ := c.snapshot(); !got["k"].Ride {
+		t.Fatal("a later name-only sighting must not downgrade the target")
+	}
+}

@@ -199,8 +199,12 @@ func ReleaseAllHeld() {
 // on the released transition. Two layers dedup the mirrored pair: the
 // edge-triggered diff ignores identical retransmits within one handler, and
 // the shared heldCount absorbs the same frame arriving from the pair's other
-// unit. down/up injectable for tests.
-func ButtonHandler(label string, km *KeyMap, down, up func(keys.Binding)) func([]byte) {
+// unit. down/up injectable for tests. names is the controller model's bit table.
+func ButtonHandler(label string, names map[uint32]string, km *KeyMap, down, up func(keys.Binding)) func([]byte) {
+	var mask uint32
+	for bit := range names {
+		mask |= bit
+	}
 	prev := uint32(0xFFFFFFFF) // all released
 	return func(b []byte) {
 		// Notification callbacks run on the BLE stack's goroutines; a panic
@@ -219,14 +223,14 @@ func ButtonHandler(label string, km *KeyMap, down, up func(keys.Binding)) func([
 		}
 		changed := cur ^ prev
 		if !debugEnabled() {
-			changed &= zwift.KnownMask
+			changed &= mask
 		}
 		for bit := 0; bit < 32; bit++ {
 			m := uint32(1) << bit
 			if changed&m == 0 {
 				continue
 			}
-			name, known := zwift.Buttons[m]
+			name, known := names[m]
 			if !known {
 				name = fmt.Sprintf("BIT%d", bit)
 			}
