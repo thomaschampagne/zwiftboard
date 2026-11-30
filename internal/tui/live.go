@@ -35,6 +35,7 @@ type Sources struct {
 	BT        func() bool // ble.ScanHealthy: a failing scan burst = radio switched off
 	Connected func(zwift.Pod) bool
 	Seen      func(zwift.Pod) bool
+	Ride      func() bool // a connected pod is a Zwift Ride grip; nil = never
 	Focus     func() bool // configured focus window exists
 }
 
@@ -59,7 +60,11 @@ func Poll(ctx context.Context, send func(tea.Msg), every time.Duration, src Sour
 				send(FocusMsg(f))
 			}
 		}
-		if cur := PodStates(src.Connected, src.Seen); last == nil || *last != cur {
+		cur := PodStates(src.Connected, src.Seen)
+		if src.Ride != nil {
+			cur.Ride = src.Ride()
+		}
+		if last == nil || *last != cur {
 			last = &cur
 			send(cur)
 		}

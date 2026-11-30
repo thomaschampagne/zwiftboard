@@ -55,19 +55,21 @@ func tuiConfig(cfg config.Config, demo bool, mode config.Mode, logs *tui.LogBuff
 		bind = cfg.Single
 	}
 	return tui.Config{
-		Profile:      cfg.Profile,
-		Mode:         mode,
-		Bindings:     bindingTokens(bind),
-		LeftButtons:  zwift.LeftButtons,
-		RightButtons: zwift.RightButtons,
-		Focus:        cfg.FocusProgramNamePrefixOnClick,
-		StartProgram: cfg.StartProgram,
-		NoMapping:    cfg.Missing,
-		Demo:         demo,
-		Logs:         logs,
-		ConfigPath:   filepath.Base(configPath),
-		Version:      version,
-		OpenConfig:   openConfigFile(configPath),
+		Profile:          cfg.Profile,
+		Mode:             mode,
+		Bindings:         bindingTokens(bind),
+		LeftButtons:      zwift.LeftButtons,
+		RightButtons:     zwift.RightButtons,
+		RideLeftButtons:  zwift.RideLeftButtons,
+		RideRightButtons: zwift.RideRightButtons,
+		Focus:            cfg.FocusProgramNamePrefixOnClick,
+		StartProgram:     cfg.StartProgram,
+		NoMapping:        cfg.Missing,
+		Demo:             demo,
+		Logs:             logs,
+		ConfigPath:       filepath.Base(configPath),
+		Version:          version,
+		OpenConfig:       openConfigFile(configPath),
 	}
 }
 
@@ -214,6 +216,7 @@ func liveFeed(p *tea.Program, state *profileState, km *ble.KeyMap, solver func()
 	src := tui.Sources{
 		BT:        ble.ScanHealthy,
 		Connected: ble.Connected,
+		Ride:      ble.RideConnected,
 		Seen:      func(p zwift.Pod) bool { return ble.SideSeenRecently(p, ble.ReconnectWindow) },
 	}
 	// Wired unconditionally: a runtime switch can turn focus on, so the alert

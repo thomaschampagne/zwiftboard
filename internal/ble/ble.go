@@ -373,6 +373,12 @@ func markConnected(p zwift.Pod, up bool) {
 	}
 }
 
+// rideSessions counts live sessions to Zwift Ride grips (observational, TUI).
+var rideSessions atomic.Int32
+
+// RideConnected reports whether a live session is to a Zwift Ride grip.
+func RideConnected() bool { return rideSessions.Load() > 0 }
+
 // Connected reports whether a session to a pod of side p is live.
 func Connected(p zwift.Pod) bool {
 	connMu.Lock()
@@ -662,6 +668,12 @@ func Session(t Target, km *KeyMap, solver ChallengeSolver) error {
 		time.Sleep(100 * time.Millisecond)
 	}
 	slog.Info("connected, handshake sent, listening", "controller", t.Label)
+	// Count the Ride before the pod shows as connected, so the TUI never
+	// reports a connected Ride grip as a Click V2.
+	if t.Ride {
+		rideSessions.Add(1)
+		defer rideSessions.Add(-1)
+	}
 	markConnected(t.Side, true)
 	// Index this live session so EndSessionsForSide can arm an end-request
 	// for it (a successful Zwift sign-in recycles the LEFT pod this way).

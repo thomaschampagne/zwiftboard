@@ -560,3 +560,51 @@ func TestViewFooterFitsCardWidth(t *testing.T) {
 	has(t, m.View(), "ctrl+l logs", "ctrl+e edit", "ctrl+r reload", "ctrl+s start",
 		"ctrl+←/→ profile", "ctrl+z sign in", "ctrl+c quit")
 }
+
+// The status card and the table title name the connected controller model,
+// so a Ride is never mistaken for a Click V2.
+func TestViewNamesConnectedModel(t *testing.T) {
+	m := on(rideCfg(), PodConnected, PodConnected)
+	n, _ := m.Update(PodMsg{Left: PodConnected, Right: PodConnected, Ride: true})
+	has(t, n.(Model).View(), "Connected: Zwift Ride", "Zwift Ride · key bindings", "ONOFF_R")
+	n, _ = m.Update(PodMsg{Left: PodConnected, Right: PodOff})
+	v := n.(Model).View()
+	has(t, v, "Connected: Click V2", "Click V2 · key bindings")
+	lacks(t, v, "ONOFF_R")
+	lacks(t, on(testCfg(), PodOff, PodOff).View(), "Connected:")
+}
+
+// Ride names (ONOFF_L) are longer than the Click V2's: the right column must
+// still start at the same cell on every row, labelled ("▶ pressed") or not.
+func TestViewRideColumnsStayAligned(t *testing.T) {
+	cfg := rideCfg()
+	cfg.Mode = config.ModeDouble
+	cfg.Bindings = map[string]string{"LS1": "k", "RS1": "k"}
+	m := on(cfg, PodConnected, PodConnected)
+	for _, msg := range []tea.Msg{
+		tea.WindowSizeMsg{Width: 120, Height: 50},
+		PodMsg{Left: PodConnected, Right: PodConnected, Ride: true},
+		KeyStateMsg{Button: "LS1", Down: true},
+	} {
+		n, _ := m.Update(msg)
+		m = n.(Model)
+	}
+	col := map[int]bool{}
+	for _, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
+		for _, right := range []string{"A ", "RS1 ", "ONOFF_R "} {
+			if i := strings.Index(line, "  "+right); i >= 0 && strings.Contains(line, "→") {
+				col[ansi.StringWidth(line[:i])] = true
+			}
+		}
+	}
+	if len(col) != 1 {
+		t.Fatalf("right column starts at cells %v, want one", col)
+	}
+}
+
+func rideCfg() Config {
+	cfg := testCfg()
+	cfg.RideLeftButtons = []string{"LEFT", "LS1", "ONOFF_L"}
+	cfg.RideRightButtons = []string{"A", "RS1", "ONOFF_R"}
+	return cfg
+}
