@@ -193,7 +193,12 @@ type collector struct {
 func (c *collector) add(key string, t Target) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, dup := c.pending[key]; dup {
+	if old, dup := c.pending[key]; dup {
+		// A name-only scan response can precede the advertisement with the
+		// manufacturer record; keep the sighting that knows side and model.
+		if old.Side == zwift.PodUnknown && t.Side != zwift.PodUnknown {
+			c.pending[key] = t
+		}
 		return false
 	}
 	c.pending[key] = t
