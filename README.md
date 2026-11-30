@@ -22,6 +22,7 @@ Zwift locks the Click V2 to its own app. `zwiftboard` frees it: connect over Blu
 - **Clicks land in the right window** - optionally bring your app to the front before every key, so a press never goes to the wrong window.
 - **Ready for your app** - profiles for MyWhoosh, Zwift, TrainerRoad, Rouvy, TrainingPeaks Virtual, Biketerra, Tacx Training and Wahoo SYSTM. Or map any program yourself.
 - **Windows, Zwift Click V2** - the pair this tool is built for.
+- **Zwift Ride grips too** - their extra buttons (`LS1 LS2 LB`, `RS1 RS2 RB`, `ONOFF_L ONOFF_R`) are mappable; the MyWhoosh profiles shift with them. Unlock the grips in the Zwift app first, see [docs/zwift-ride.md](docs/zwift-ride.md).
 
 ---
 
@@ -264,7 +265,7 @@ zwiftboard [flags]
 | Profile         | Click becomes…                                                                                        | Source                                                                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mywhoosh`      | `+` gear down, `B` gear up, `A`/`Z` steer right/left, `Y` U-turn / minimal UI                         | [MyWhoosh shortcuts](https://mywhooshinfo.com/blog/mywhoosh-keyboard-shortcuts)                                                                         |
-| `mywhoosh-hd`   | same mapping as `mywhoosh`                                                                            | MyWhoosh (HD build) — focuses `MyWhooshHD.exe`, auto-starts the MS Store app                                                                            |
+| `mywhoosh-hd`   | same mapping as `mywhoosh`; both also map the Zwift Ride's `RB`/`RS1`/`LS1` gear up, `LB`/`RS2`/`LS2` gear down | MyWhoosh (HD build) — focuses `MyWhooshHD.exe`, auto-starts the MS Store app                                                                            |
 | `trainerroad`   | `A` space play/pause, `B` t mode, `Y` h heart-rate, `Z` w workout                                     | [TrainerRoad shortcuts](https://support.trainerroad.com/hc/en-us/articles/202806120-TrainerRoad-Keyboard-Shortcuts)                                     |
 | `systm`         | `A` space pause, `B` `` ` `` ERG, `Y` m mute, `Z` esc close settings                                  | [SYSTM shortcuts](https://support.wahoofitness.com/hc/en-us/articles/4402734450322-Keyboard-Shortcuts)                                                  |
 | `zwift`         | `+`/`B` FTP bias down/up, `A`/`Z` turn right/left, `Y` power-up                                       | [Zwift shortcuts](https://support.zwift.com/en_us/keyboard-shortcuts-rkGrgwd4B)                                                                         |
