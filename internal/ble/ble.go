@@ -176,6 +176,35 @@ func Watch(burst time.Duration, known func(addr string) bool, onFound func(Targe
 	}
 }
 
+// controllers is the address allowlist (nil = accept every controller);
+// ignoredLogged keeps the "ignoring" line to one per controller.
+var (
+	controllers   atomic.Pointer[map[string]bool]
+	ignoredLogged sync.Map
+)
+
+// SetControllers limits scanning to the given addresses, in the scanner's
+// Address.String() form (upper case, colons). Empty accepts every controller.
+// Two riders in one room need it: an unfiltered scan connects to every pod in
+// range, and a pod accepts a single connection.
+func SetControllers(addrs []string) {
+	if len(addrs) == 0 {
+		controllers.Store(nil)
+		return
+	}
+	m := make(map[string]bool, len(addrs))
+	for _, a := range addrs {
+		m[a] = true
+	}
+	controllers.Store(&m)
+}
+
+// allowed reports whether addr passes the allowlist.
+func allowed(addr string) bool {
+	m := controllers.Load()
+	return m == nil || (*m)[addr]
+}
+
 // collector accumulates one burst's discoveries. The scan callback runs on
 // the platform's BLE event goroutine and may fire after Scan has already
 // returned, so every access is locked; snapshot hands out copies so a late
@@ -245,6 +274,13 @@ func scanBurst(burst time.Duration, known func(addr string) bool) (map[string]Ta
 			}
 			name := r.LocalName()
 			key := r.Address.String()
+			// Before markSeen: another rider's pod must not show as detected.
+			if !allowed(key) {
+				if _, dup := ignoredLogged.LoadOrStore(key, true); !dup {
+					slog.Info("ignoring controller not listed under controllers: in the config", "addr", key, "pod", zwift.PodSide(id).String())
+				}
+				return
+			}
 			// Record the sighting even for a registered controller — this is how
 			// reconnection learns the pod woke up after its ~65s idle sleep.
 			markSeen(key)
@@ -260,7 +296,7 @@ func scanBurst(burst time.Duration, known func(addr string) bool) (map[string]Ta
 			if disp == "" {
 				disp = label // advertisements without a name: fall back to label
 			}
-			slog.Info("found controller", "name", disp, "addr", key, "deviceID", id, "rssi", r.RSSI)
+			slog.Info("found controller", "name", disp, "addr", key, "pod", zwift.PodSide(id).String(), "deviceID", id, "rssi", r.RSSI)
 		})
 		healthy = err == nil
 		return err

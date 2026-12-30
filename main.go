@@ -157,6 +157,10 @@ func main() {
 		slog.Info("start program configured", "program", cfg.StartProgram)
 	}
 	keys.SetWindowTarget(cfg.FocusProgramNamePrefixOnClick)
+	if len(cfg.Controllers) > 0 {
+		slog.Info("only connecting to the configured controllers", "controllers", cfg.Controllers)
+	}
+	ble.SetControllers(cfg.Controllers)
 
 	// The Zwift session lives beside config.yml. A missing or rejected token
 	// only costs the LEFT pod: everything else works without it, and the TUI

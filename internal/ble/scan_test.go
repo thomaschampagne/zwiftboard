@@ -181,3 +181,50 @@ func TestScanHealthyDefaultsTrue(t *testing.T) {
 		t.Fatal("unknown/fresh state must not claim Bluetooth is off")
 	}
 }
+
+// With an allowlist set, another rider's pods must be invisible: never a
+// target, and never a sighting either (a sighting would show them as "detected"
+// on the status screen).
+func TestScanBurstSkipsControllersNotInAllowlist(t *testing.T) {
+	const mine, theirs = "D4:06:0F:A9:86:04", "D4:06:0F:A9:99:99"
+	SetControllers([]string{mine})
+	t.Cleanup(func() {
+		SetControllers(nil)
+		ClearSighting(mine)
+		seenMu.Lock()
+		delete(sideSeenAt, zwift.PodLeft)
+		delete(sideSeenAt, zwift.PodRight)
+		seenMu.Unlock()
+	})
+	seenMu.Lock()
+	delete(sideSeenAt, zwift.PodLeft)
+	seenMu.Unlock()
+	stubScan(t, func(cb scanCallback) error {
+		cb(nil, zwiftPodResult(theirs, zwift.PodLeftDeviceID))
+		cb(nil, zwiftPodResult(mine, zwift.PodRightDeviceID))
+		return nil
+	})
+
+	_, order, err := scanBurst(time.Second, func(string) bool { return false })
+	if err != nil || len(order) != 1 || order[0] != mine {
+		t.Fatalf("order=%v err=%v, want only %s", order, err, mine)
+	}
+	if SeenRecently(theirs, time.Minute) || SideSeenRecently(zwift.PodLeft, time.Minute) {
+		t.Error("a controller outside the allowlist must not be recorded as seen")
+	}
+	if !SeenRecently(mine, time.Minute) {
+		t.Error("an allowed controller must be recorded as seen")
+	}
+}
+
+func TestScanBurstEmptyAllowlistAcceptsAll(t *testing.T) {
+	SetControllers(nil)
+	stubScan(t, func(cb scanCallback) error {
+		cb(nil, zwiftResult("D4:06:0F:A9:86:04"))
+		cb(nil, zwiftResult("D4:06:0F:A9:99:99"))
+		return nil
+	})
+	if _, order, _ := scanBurst(time.Second, func(string) bool { return false }); len(order) != 2 {
+		t.Fatalf("order=%v, want both controllers", order)
+	}
+}

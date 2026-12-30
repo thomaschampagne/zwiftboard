@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"sort"
 	"strings"
@@ -58,6 +59,7 @@ type doc struct {
 	DefaultProfile                string               `yaml:"defaultProfile"`                // profile used when -p is absent
 	DefaultMode                   string               `yaml:"defaultMode"`                   // single | double: last mode used
 	FocusProgramNamePrefixOnClick *string              `yaml:"focusProgramNamePrefixOnClick"` // set at top level = error (moved into profiles)
+	Controllers                   []string             `yaml:"controllers"`                   // BLE address allowlist; empty = every controller
 	Profiles                      map[string]yaml.Node `yaml:"profiles"`
 }
 
@@ -79,6 +81,9 @@ type Config struct {
 	// StartProgram is the program (path or .exe name, per-profile key) launched
 	// once Bluetooth is up; "" disables the feature (startProgram: null).
 	StartProgram string
+	// Controllers is the BLE address allowlist (upper case, colons); empty
+	// accepts every controller in range.
+	Controllers []string
 }
 
 // Mapping returns the button map for mode.
@@ -129,6 +134,9 @@ func Load(path, profile string) (Config, error) {
 			return cfg, fmt.Errorf("%s: bad loglevel %q (use debug, info, warn, error)", path, d.LogLevel)
 		}
 	}
+	if cfg.Controllers, err = parseControllers(path, d.Controllers); err != nil {
+		return cfg, err
+	}
 	if d.FocusProgramNamePrefixOnClick != nil {
 		return cfg, fmt.Errorf("%s: %s moved — it is now a per-profile key, put it inside the profile block (e.g. under `%s:`)", path, focusProgramKey, DefaultProfile)
 	}
@@ -164,6 +172,21 @@ func Load(path, profile string) (Config, error) {
 		return cfg, err
 	}
 	return cfg, nil
+}
+
+// parseControllers validates the controllers: addresses and normalizes them to
+// the form the scanner reports (D4:06:0F:A9:86:04). A typo fails the load: it
+// would otherwise look like a controller that never wakes up.
+func parseControllers(path string, addrs []string) ([]string, error) {
+	var out []string
+	for _, a := range addrs {
+		mac, err := net.ParseMAC(strings.TrimSpace(a))
+		if err != nil || len(mac) != 6 {
+			return nil, fmt.Errorf("%s: controllers: bad address %q (use the addr= value of the log's \"found controller\" line, like D4:06:0F:A9:86:04)", path, a)
+		}
+		out = append(out, strings.ToUpper(mac.String()))
+	}
+	return out, nil
 }
 
 // rawProfile is one profile block before token resolution: the single and

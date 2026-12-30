@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -525,5 +526,41 @@ func TestDefaultMode(t *testing.T) {
 	path = writeConfig(t, "defaultMode: both\nprofiles:\n  a:\n    A: space\n")
 	if _, err := Load(path, "a"); err == nil || !strings.Contains(err.Error(), "bad defaultMode") {
 		t.Fatalf("err = %v, want a bad-defaultMode load error", err)
+	}
+}
+
+func TestLoadControllers(t *testing.T) {
+	cfg, err := Load(writeConfig(t, profilesYAML), "mywhoosh")
+	if err != nil || len(cfg.Controllers) != 0 {
+		t.Fatalf("absent controllers: got %v, err %v; want none", cfg.Controllers, err)
+	}
+
+	// Lower case and dashes are normalized to the form the scanner reports; an
+	// all-digit address must stay a string.
+	cfg, err = Load(writeConfig(t, "controllers:\n  - d4:06:0f:a9:86:04\n  - D4-06-0F-A9-86-05\n  - 12:34:56:12:34:56\n"+profilesYAML), "mywhoosh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"D4:06:0F:A9:86:04", "D4:06:0F:A9:86:05", "12:34:56:12:34:56"}
+	if !slices.Equal(cfg.Controllers, want) {
+		t.Errorf("controllers = %v, want %v", cfg.Controllers, want)
+	}
+
+	for _, bad := range []string{"86:04", "nope", "00:00:5e:00:53:01:00:01"} {
+		if _, err := Load(writeConfig(t, "controllers: ['"+bad+"']\n"+profilesYAML), "mywhoosh"); err == nil || !strings.Contains(err.Error(), "controllers") {
+			t.Errorf("%q: err = %v, want a controllers error", bad, err)
+		}
+	}
+}
+
+// Switching profile or mode rewrites the file: the allowlist must survive.
+func TestSaveSelectionKeepsControllers(t *testing.T) {
+	path := writeConfig(t, "controllers:\n  - D4:06:0F:A9:86:04 # left\n"+profilesYAML)
+	if err := SaveSelection(path, "zwift", ModeSingle); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path, "")
+	if err != nil || !slices.Equal(cfg.Controllers, []string{"D4:06:0F:A9:86:04"}) {
+		t.Fatalf("controllers = %v, err %v", cfg.Controllers, err)
 	}
 }

@@ -137,6 +137,25 @@ If the default config can't be created or read, zwiftboard still runs and logs
 every press — you just don't get keystrokes. An explicit `-config` is the
 exception: it must already exist and is a fatal error if it doesn't.
 
+### Several riders in one room
+
+By default zwiftboard connects to every Click V2 in range, and each pod accepts
+only one connection — so with two computers running, whichever scans first takes
+the pods. List your own pair under the top-level `controllers:` key and
+zwiftboard ignores all others:
+
+```yaml
+controllers:
+  - D4:06:0F:A9:86:04 # left
+  - D4:06:0F:A9:86:05 # right
+```
+
+To find the addresses, start zwiftboard on one computer with only your own pair
+awake and copy the `addr=` values from the `found controller` log lines
+(`ctrl+l` shows the log; `pod=` tells left from right). List both pods, restart
+zwiftboard, then do the same on the other computer with the other pair. An empty
+or absent list accepts every controller.
+
 ### Controller modes
 
 Each profile has two button maps:
@@ -224,7 +243,7 @@ or a BLE reconnect:
 
 The config file is re-read on every switch, so a profile you just edited is
 picked up: the button map, `focusProgramNamePrefixOnClick` and `startProgram`
-apply immediately (`loglevel:` still needs a restart). A held key is released
+apply immediately (`loglevel:` and `controllers:` still need a restart). A held key is released
 first, so nothing sticks across a switch; if the config no longer parses, the
 screen shows the error and the current profile stays active. Neither the
 controllers nor their connection are touched.
@@ -235,7 +254,7 @@ sequences (kitty/CSI-u); the `ctrl+n` / `ctrl+p` fallbacks work everywhere.
 ### Other status-screen keys
 
 - `ctrl+r` — reload `config.yaml` and apply it to the current profile live (no
-  restart, no BLE reconnect; `loglevel:` still needs a restart);
+  restart, no BLE reconnect; `loglevel:` and `controllers:` still need a restart);
 - `ctrl+m` — **Toggle mode**: switch the current profile between `single` and `double`;
 - `ctrl+s` — start the current profile's `startProgram` again (e.g. after you closed
   it); hidden when the profile has no `startProgram`;
@@ -356,6 +375,7 @@ connects are serialized so they never overlap an active scan.
 | Right pod's LED keeps blinking             | The pair's LEFT anchor is not connected. Switch the LEFT controller on too (both pods must be on); a lone RIGHT pod's blinking LED is cosmetic but its link drops ~65s after its last button.                                                                                                                                                                                                                                               |
 | One press holds the key down               | Normal: keys follow the button — held while pressed, released on release (steering needs the hold).                                                                                                                                                                                                                                                                                                                                         |
 | `found controller name=… addr=D4:06:0F:…`  | Normal — the advertisement may carry no name; address is what matters.                                                                                                                                                                                                                                                                                                                                                                      |
+| Another computer grabs my controllers      | Set `controllers:` on both computers — see [Several riders in one room](#several-riders-in-one-room). |
 | Controller not found                       | Press any button to wake it during the scan burst; keep it awake.                                                                                                                                                                                                                                                                                                                                                                           |
 | Keys land in the wrong window              | Set `focusProgramNamePrefixOnClick:` to the game's window title or `.exe` — zwiftboard brings it to the front and taps only into it.                                                                                                                                                                                                                                                                                                        |
 | App quits / stops responding after a while | zwiftboard never exits on a runtime fault — a glitchy BLE event logs `recovered from panic` (a `WARN` with stack) and the session retry / scan loop keeps it alive. Switching Windows Bluetooth off mid-run also survives: sessions end, scanning retries every 3s, and it reconnects when Bluetooth comes back. If buttons go silent instead, check the `session ended` lines: that is a lost connection recovering after 5s, not a crash. |

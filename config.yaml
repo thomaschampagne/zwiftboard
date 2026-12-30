@@ -2,7 +2,8 @@
 # Created on first run at %LocalAppData%\zwiftboard\config.yml; -config
 # overrides the path. The startup profile is -p if passed, else defaultProfile
 # below, else "mywhoosh". Per-profile changes apply live from the status screen
-# (ctrl+r reload, ctrl+left/right switch); only a loglevel: change needs a restart.
+# (ctrl+r reload, ctrl+left/right switch); only a loglevel: or controllers:
+# change needs a restart.
 #
 # defaultProfile: profile loaded at startup when -p is not passed. It must name
 # a profile defined under `profiles:` below, or startup fails; -p overrides it.
@@ -13,6 +14,15 @@ defaultMode: single
 #
 # loglevel: debug | info | warn | error — -v on the CLI forces debug.
 loglevel: info
+#
+# controllers: connect only to these Click V2 pods, by Bluetooth address. Set it
+# when several riders with a Click V2 share a room, so each computer takes only
+# its own pair. Absent or empty = every controller in range. The addresses are in
+# the log ("found controller ... addr=..."); list BOTH pods.
+#
+#   controllers:
+#     - D4:06:0F:A9:86:04
+#     - D4:06:0F:A9:86:05
 #
 # focusProgramNamePrefixOnClick (per profile): bring this program's window to the
 # foreground on every button press so the tapped key lands in it. The value is

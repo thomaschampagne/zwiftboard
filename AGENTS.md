@@ -277,6 +277,9 @@ the TUI key-state model, pod states, the log buffer and the config-path tests.
   connected, "ready" when both are connected).
   Never gate a session on it: a connected pod may stop advertising, so a gate
   on the other side's sighting can deadlock a reconnect.
+- `controllers:` (top-level address allowlist) is applied in the scan callback
+  BEFORE `markSeen`, so a pod of another rider never gets a session and never
+  shows as detected. Read once at startup, like `loglevel:`.
 - Startup: Bluetooth off is not fatal — `Enable()` is retried every 5s with a
   "turn it ON" message until the radio is on.
 - Profile switching is a LIVE key-map swap, never a BLE reconnect: the TUI calls
